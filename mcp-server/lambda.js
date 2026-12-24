@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import { timingSafeEqual } from "node:crypto";
 import {
   APIGatewayProxyEventHandler,
   StdioServerAdapterRequestHandler,
@@ -22,5 +23,24 @@ const requestHandler = new APIGatewayProxyEventHandler(
   new StdioServerAdapterRequestHandler(serverParams),
 );
 
-export const handler = async (event, context) =>
-  requestHandler.handle(event, context);
+export const handler = async (event, context) => {
+  const token = process.env.MCP_AUTH_TOKEN;
+  const auth =
+    event.headers?.authorization ?? event.headers?.Authorization ?? "";
+
+  const expected = Buffer.from(`Bearer ${token}`);
+  const received = Buffer.from(auth);
+
+  if (
+    !token ||
+    expected.length !== received.length ||
+    !timingSafeEqual(expected, received)
+  ) {
+    return {
+      statusCode: 401,
+      body: "Unauthorized",
+    };
+  }
+
+  return requestHandler.handle(event, context);
+};
