@@ -1,67 +1,167 @@
 # DevContext
 
-Ask a question about a GitHub repo and get an answer based on the actual code. You also see which files the model read to get there.
+An AI-powered tool that helps developers understand unfamiliar GitHub repositories by exploring their actual source code.
 
-Try it: https://main.d3gcrotthe39k2.amplifyapp.com
+Ask a question, get an answer grounded in the repository, and see exactly which files the model explored along the way.
+
+**[Try the live demo](https://devcontext.amplify.app)**
 
 ## Why I built this
 
-Everyone from the top companies gives students the same advice: contribute to open source. What nobody mentions is that the hardest part isn't writing the code, it's the week you spend before that just figuring out how the project is put together. Where does the entry point live? Which of these forty folders actually matters? Why are there three files called `utils`?
+One piece of advice students constantly hear from engineers is to contribute to open source. What nobody really mentions is how much time you spend understanding a codebase before writing your first line of code.
 
-I ran into this myself over a summer contributing to [lsf](https://github.com/BCStudentSoftwareDevTeam/lsf), a Flask app with a few thousand commits. Most of my first weeks were spent asking "where does X live?" I wanted to build the tool I wished I'd had: something that answers that kind of question from the real repository instead of from memory.
+Where is the entry point? How does authentication work? Which of these forty folders actually matters?
+
+I experienced this myself while contributing to [lsf](https://github.com/BCStudentSoftwareDevTeam/lsf), a Flask application with thousands of commits. Much of my first few weeks was spent figuring out how everything fit together.
+
+I built DevContext to be the tool I wish I had back then.
+
 ## How it works
 
-```mermaid
-flowchart LR
-    UI["React app<br/>(Amplify)"] -->|"question"| Chat["Chat Lambda"]
-    Chat -->|"Responses API"| OpenAI["OpenAI"]
-    OpenAI -->|"MCP over HTTP"| MCP["MCP server<br/>(Lambda)"]
-    MCP -->|"REST"| GitHub["GitHub"]
+Enter a public GitHub repository and ask a question. DevContext explores the repository, reads relevant files, and generates an answer with links to the original source code.
+
+```text
+React frontend (AWS Amplify)
+        |
+        v
+Chat API (AWS Lambda)
+        |
+        v
+OpenAI Responses API
+        |
+        v
+MCP server (AWS Lambda)
+        |
+        v
+GitHub API
 ```
 
-The MCP server exposes three tools: list the repo's files, read one file, search the code. It's a normal stdio MCP server; a small adapter runs it inside a Lambda function behind API Gateway, spawning the process per request.
+The MCP server provides three tools:
 
-The chat side is another Lambda that calls OpenAI's Responses API and hands it the MCP server's URL as a tool. OpenAI does the tool calling itself. I never see the intermediate steps, I just get back the answer plus a record of every tool call it made. Follow-up questions are chained with `previous_response_id`, so the model remembers what it already read.
+| Tool | Description |
+|---|---|
+| `repo_structure` | Explore the repository's directory structure |
+| `read_file` | Read the contents of a specific file |
+| `search_code` | Search for keywords, functions, and identifiers |
 
-The frontend shows that record under each answer. That's honestly my favorite part. You can watch the model list the tree, read three files, and then cite them. File paths in the answer link to the real file on GitHub.
+OpenAI decides which tools to call based on the question. Follow-up questions retain context through the Responses API.
 
-## What's in here
+My favorite part is the transparency: instead of just receiving an AI-generated answer, you can see which tools were called and which files were explored to produce it.
 
+## Tech Stack
+
+- **Frontend:** React, Vite
+- **Backend:** Node.js, AWS Lambda, API Gateway
+- **AI:** OpenAI Responses API, Model Context Protocol (MCP)
+- **Infrastructure:** AWS CDK
+- **Hosting:** AWS Amplify
+- **Integration:** GitHub REST API
+
+## Project Structure
+
+```text
+devcontext/
+├── frontend/      # React application
+├── api-server/    # Chat Lambda and OpenAI integration
+├── mcp-server/    # MCP tools and GitHub integration
+└── infra/         # AWS infrastructure defined using CDK
 ```
-mcp-server/   the MCP server and its Lambda wrapper
-api-server/   the chat Lambda (plain fetch, no SDK)
-frontend/     React + Vite
-infra/        CDK stack that deploys the two Lambdas
-```
 
-## Running it yourself
+## Running Locally
 
-You need Node 20+, an AWS account, a GitHub fine-grained token (public repos, read-only is enough), and an OpenAI key.
+### Prerequisites
+
+- Node.js 22 recommended
+- AWS account and configured AWS CLI
+- GitHub fine-grained personal access token with public-only access
+- OpenAI API key
+
+### 1. Set up the MCP server
 
 ```bash
-cd mcp-server && npm install
-echo "GITHUB_TOKEN=..." > .env
-npx @modelcontextprotocol/inspector node --env-file=.env server.js   # try the tools locally
+cd mcp-server
+npm install
+```
 
-cd ../api-server && npm install && echo "OPENAI_API_KEY=..." > .env
-cd ../infra && npm install && npx cdk bootstrap && npx cdk deploy      # prints ChatUrl and McpUrl
+Create `mcp-server/.env`:
 
-cd ../frontend && npm install
-echo "VITE_CHAT_URL=<ChatUrl>" > .env
+```env
+GITHUB_TOKEN=your_github_token
+```
+
+Optionally, test the MCP tools locally:
+
+```bash
+npx @modelcontextprotocol/inspector node --env-file=.env server.js
+```
+
+### 2. Configure the chat server
+
+```bash
+cd ../api-server
+npm install
+```
+
+Generate a secure MCP authentication token:
+
+```bash
+node -p "require('node:crypto').randomBytes(32).toString('hex')"
+```
+
+Create `api-server/.env`:
+
+```env
+OPENAI_API_KEY=your_openai_key
+OPENAI_MODEL=gpt-6-sol
+MCP_AUTH_TOKEN=your_generated_token
+```
+
+### 3. Deploy the backend
+
+```bash
+cd ../infra
+npm install
+npx cdk bootstrap
+npx cdk deploy
+```
+
+The deployment returns `ChatUrl` and `McpUrl`.
+
+### 4. Start the frontend
+
+```bash
+cd ../frontend
+npm install
+```
+
+Create `frontend/.env`:
+
+```env
+VITE_CHAT_URL=your_chat_lambda_url
+```
+
+Start the development server:
+
+```bash
 npm run dev
 ```
 
-The CDK app reads the two `.env` files when it synthesizes and sets them as Lambda environment variables, so nothing secret is ever in the repo.
+For production deployment, configure `VITE_CHAT_URL` in AWS Amplify and add the frontend's origin as `FRONTEND_URL` in `api-server/.env` before redeploying CDK.
 
-## Important points
+## Security and Reliability
 
-- Every tool returns errors as text with `isError: true` instead of throwing. When the model asks for a file that isn't there, it gets told so and tries something else, rather than the whole request falling over.
+- Bearer token authentication protects the MCP endpoint.
+- GitHub integration uses a token without private repository access.
+- Input and output token limits help control API usage.
+- OpenAI spending limits help prevent unexpected AI expenses.
+- Repository listings, file contents, and search results are capped to manage context size.
+- MCP tools return structured errors, allowing the model to recover from failed tool calls.
 
-- Everything the model sees is capped: 1,500 files in a tree listing, 60k characters per file, 15 search hits. A big repo gets a truncated view instead of blowing up the context window.
+Keep `.env` files and generated `cdk.out/` files out of version control, as they may contain sensitive information.
 
-- A question costs about a cent on `gpt-6-sol`. The AWS side is well within the free tier.
+## Future Improvements
 
-## Future Plans
-
-- A `read_file_range` tool, so the model can read the middle of a big file instead of only the first 60k characters.
-- Private repos, which would need a per-user token instead of my server-side one.
+- Rate limiting and abuse prevention for the public demo.
+- Support for private repositories through individual GitHub authentication.
+- Reading specific ranges of large files.
+- Repository caching to reduce redundant GitHub API requests.
