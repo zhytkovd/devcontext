@@ -1,5 +1,3 @@
-import { timingSafeEqual } from "node:crypto";
-
 const OPENAI_API_KEY = process.env.OPENAI_API_KEY;
 const MCP_SERVER_URL = process.env.MCP_SERVER_URL;
 const MODEL = process.env.OPENAI_MODEL || "gpt-6-sol";
@@ -20,20 +18,6 @@ function json(statusCode, body) {
 }
 
 export const handler = async (event) => {
-  const token = process.env.CHAT_ACCESS_TOKEN;
-  const auth = event.headers?.authorization ?? "";
-
-  const expected = Buffer.from(`Bearer ${token}`);
-  const received = Buffer.from(auth);
-
-  if (
-    !token ||
-    expected.length !== received.length ||
-    !timingSafeEqual(expected, received)
-  ) {
-    return json(401, { error: "Unauthorized" });
-  }
-
   let payload;
   try {
     const raw = event.isBase64Encoded
@@ -48,9 +32,15 @@ export const handler = async (event) => {
   if (!question || !owner || !repo) {
     return json(400, { error: "Required fields: question, owner, repo." });
   }
+  if (typeof question !== "string" || question.length > 1000) {
+    return json(400, {
+      error: "Question must not exceed 1000 characters.",
+    });
+  }
 
   const request = {
     model: MODEL,
+    max_output_tokens: 1500,
     instructions: INSTRUCTIONS,
     // On the first turn, name the repo. On follow-ups the model already knows it.
     input: previousResponseId

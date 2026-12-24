@@ -30,12 +30,7 @@ const env = {
   ...loadEnvFile(join(apiServerDir, ".env")),
   ...process.env,
 };
-for (const key of [
-  "GITHUB_TOKEN",
-  "OPENAI_API_KEY",
-  "MCP_AUTH_TOKEN",
-  "CHAT_ACCESS_TOKEN",
-]) {
+for (const key of ["GITHUB_TOKEN", "OPENAI_API_KEY", "MCP_AUTH_TOKEN"]) {
   if (!env[key])
     throw new Error(
       `${key} not found in mcp-server/.env, api-server/.env, or the environment.`,
@@ -85,7 +80,6 @@ class DevContextStack extends Stack {
         OPENAI_MODEL: env.OPENAI_MODEL ?? "gpt-6-sol",
         MCP_SERVER_URL: mcpUrl,
         MCP_AUTH_TOKEN: env.MCP_AUTH_TOKEN,
-        CHAT_ACCESS_TOKEN: env.CHAT_ACCESS_TOKEN,
       },
     });
 

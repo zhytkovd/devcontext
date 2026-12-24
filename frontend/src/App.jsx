@@ -34,6 +34,7 @@ export default function App() {
     const q = question.trim();
     const [owner, name] = repo.trim().split("/");
     if (!q || busy) return;
+
     if (!owner || !name) {
       setError(
         "Enter the repository as owner/name, for example BCStudentSoftwareDevTeam/lsf.",
@@ -110,6 +111,7 @@ export default function App() {
             aria-label="GitHub repository, owner/name"
           />
         </label>
+
         {turns.length > 0 && (
           <button
             type="button"
